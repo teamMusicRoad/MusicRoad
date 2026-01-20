@@ -11,8 +11,6 @@ import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 
-const val SEEK_TO_DURATION = 5_000L
-
 @OptIn(UnstableApi::class)
 internal class CustomMediaSessionCallback : MediaSession.Callback {
 
@@ -22,21 +20,20 @@ internal class CustomMediaSessionCallback : MediaSession.Callback {
         controller: MediaSession.ControllerInfo
     ): MediaSession.ConnectionResult =
 
-        // 컨트롤러가 미디어 알림과 연관된 컨트롤러인지 확인
         if (session.isMediaNotificationController(controller)) {
             val connectionResult = super.onConnect(session, controller)
             val availableSessionCommands = connectionResult.availableSessionCommands.buildUpon()
-            var customCommands = PlayerCommands.entries.toList()
+
+            // 2. 리스트 복사 및 안드로이드 버전별 정렬 처리
+            var customCommands = PlayerCommand.allPlayerCommands
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                // 안드로이드 14 (API 34) 이상
+                // 안드로이드 14 (API 34) 이상에서는 순서 반전
                 customCommands = customCommands.reversed()
             }
 
-            customCommands.forEach { commandButton ->
-                commandButton.sessionCommand.let {
-                    availableSessionCommands.add(it)
-                }
+            customCommands.forEach { command ->
+                availableSessionCommands.add(command.sessionCommand)
             }
 
             MediaSession.ConnectionResult.AcceptedResultBuilder(session)
@@ -44,13 +41,13 @@ internal class CustomMediaSessionCallback : MediaSession.Callback {
                 .setCustomLayout(
                     customCommands
                         .filter {
-                            it.customAction == PlayerCommands.SEEK_REWIND.customAction
-                                    || it.customAction == PlayerCommands.SEEK_FORWARD.customAction
-                        }.map {
+                            it.customAction==PlayerCommand.SeekRewind.customAction
+                                    || it.customAction==PlayerCommand.SeekForward.customAction
+                        }.map { command ->
                             CommandButton.Builder()
-                                .setDisplayName(it.displayName)
-                                .setIconResId(it.iconResId(session.player.isPlaying))
-                                .setSessionCommand(it.sessionCommand)
+                                .setDisplayName(command.displayName)
+                                .setIconResId(command.getIconResId(session.player.isPlaying))
+                                .setSessionCommand(command.sessionCommand)
                                 .build()
                         }
                 )
@@ -59,7 +56,6 @@ internal class CustomMediaSessionCallback : MediaSession.Callback {
             MediaSession.ConnectionResult.AcceptedResultBuilder(session).build()
         }
 
-    // 사용자 정의 명령이 수신되었을 때 호출되는 콜백
     override fun onCustomCommand(
         session: MediaSession,
         controller: MediaSession.ControllerInfo,
@@ -68,25 +64,21 @@ internal class CustomMediaSessionCallback : MediaSession.Callback {
     ): ListenableFuture<SessionResult> {
 
         when (customCommand.customAction) {
-            PlayerCommands.SEEK_REWIND.customAction -> {
+            PlayerCommand.SeekRewind.customAction -> {
                 session.player.run {
                     seekTo(currentPosition - SEEK_TO_DURATION)
                 }
             }
 
-            PlayerCommands.PLAY_AND_PAUSE.customAction -> {
+            PlayerCommand.PlayAndPause.customAction -> {
                 if (!session.player.isPlaying) session.player.play()
                 else session.player.pause()
             }
 
-            PlayerCommands.SEEK_FORWARD.customAction -> {
+            PlayerCommand.SeekForward.customAction -> {
                 session.player.run {
                     seekTo(currentPosition + SEEK_TO_DURATION)
                 }
-            }
-
-            else -> {
-                // Do nothing
             }
         }
 

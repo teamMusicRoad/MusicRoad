@@ -25,7 +25,7 @@ androidx-appcompat = "1.7.0"
 androidx-navigation-common-ktx = "2.8.5"
 
 # AudioVisualizer
-audioVisualizer = "1.0.1"
+audioVisualizer = "1.0.2"
 
 # Splash
 androidx-core-splashscreen = "1.0.1"

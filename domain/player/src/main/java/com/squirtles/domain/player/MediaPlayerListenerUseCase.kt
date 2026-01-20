@@ -4,20 +4,10 @@ import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import com.squirtles.core.mediaservice.MediaControllerProvider
 import com.squirtles.core.model.PlayerState
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.callbackFlow
-import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -26,14 +16,11 @@ import javax.inject.Inject
 class MediaPlayerListenerUseCase @Inject constructor(
     private val mediaControllerProvider: MediaControllerProvider
 ) {
-    private val coroutineScope = CoroutineScope(Dispatchers.Main)
-    private var timerJob: Job? = null
-
     fun playerStateFlow() = callbackFlow {
         val mediaController = mediaControllerProvider.mediaControllerFlow.first()
 
-        val currentPlayerState = MutableStateFlow(
-            if (mediaController.currentMediaItem != null) {
+        fun sendCurrentState() {
+            val newState = if (mediaController.currentMediaItem!=null) {
                 PlayerState(
                     id = mediaController.currentMediaItem!!.mediaId,
                     isLoading = mediaController.isLoading,
@@ -46,21 +33,17 @@ class MediaPlayerListenerUseCase @Inject constructor(
             } else {
                 PlayerState()
             }
-        )
+            trySend(newState) // UI로 배달!
+        }
 
+        // 2. 감시자(Listener) 설정
         val playerListener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
-                super.onIsPlayingChanged(isPlaying)
-                currentPlayerState.update {
-                    it.copy(isPlaying = isPlaying)
-                }
+                sendCurrentState()
             }
 
             override fun onIsLoadingChanged(isLoading: Boolean) {
-                super.onIsLoadingChanged(isLoading)
-//                currentPlayerState.update {
-//                    it.copy(id = mediaController.currentMediaItem?.mediaId ?: "", isLoading = isLoading)
-//                }
+                sendCurrentState()
             }
 
             override fun onPositionDiscontinuity(
@@ -68,74 +51,42 @@ class MediaPlayerListenerUseCase @Inject constructor(
                 newPosition: Player.PositionInfo,
                 reason: Int
             ) {
-                super.onPositionDiscontinuity(oldPosition, newPosition, reason)
-                if (reason == Player.DISCONTINUITY_REASON_SEEK) {
-                    currentPlayerState.update {
-                        it.copy(currentPosition = mediaController.currentPosition)
-                    }
+                // 사용자가 탐색바를 움직였을 때 (SEEK)
+                if (reason==Player.DISCONTINUITY_REASON_SEEK) {
+                    sendCurrentState()
                 }
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
-                super.onPlaybackStateChanged(playbackState)
-                when (playbackState) {
-                    Player.STATE_ENDED -> {
-                        mediaController.seekTo(0)
-                        mediaController.pause()
-                    }
-
-                    Player.STATE_READY -> {
-                        currentPlayerState.update {
-                            it.copy(id = mediaController.currentMediaItem?.mediaId ?: "")
-                        }
-                    }
+                if (playbackState==Player.STATE_ENDED) {
+                    mediaController.seekTo(0)
+                    mediaController.pause()
                 }
+                sendCurrentState()
             }
 
             override fun onTracksChanged(tracks: Tracks) {
-                super.onTracksChanged(tracks)
-                currentPlayerState.value = PlayerState()
+                sendCurrentState()
             }
         }
 
-        coroutineScope.launch {
-            currentPlayerState
-                .map { it.isLoading.not() && it.isPlaying }
-                .distinctUntilChanged()
-                .collect { isPlaying ->
-                    if (isPlaying) {
-                        timerJob = coroutineScope.launch {
-                            val startDuration = mediaController.currentPosition
-                            val maxDuration = mediaController.contentDuration
-
-                            while (isActive && startDuration <= maxDuration) {
-                                currentPlayerState.update {
-                                    it.copy(
-                                        currentPosition = mediaController.currentPosition,
-                                        bufferPercentage = mediaController.bufferedPercentage
-                                    )
-                                }
-                                delay(1000L)
-                            }
-                        }
-                    } else {
-                        timerJob?.cancel()
-                        timerJob = null
-                    }
-                }
-        }
-
-        coroutineScope.launch {
-            currentPlayerState
-                .onEach { send(it) }
-                .collect()
-        }
-
+        // 리스너 등록 및 초기 상태 발송
         mediaController.addListener(playerListener)
+        sendCurrentState()
 
+        // 타이머 (재생 중일 때만 1초마다 위치 갱신)
+        val timerJob = launch {
+            while (isActive) { // Flow가 살아있는 동안 계속 반복
+                if (mediaController.isPlaying) {
+                    sendCurrentState()
+                }
+                delay(1000L)
+            }
+        }
+
+        // 종료 처리 (awaitClose)
         awaitClose {
             mediaController.removeListener(playerListener)
-            coroutineScope.cancel()
         }
     }
 }

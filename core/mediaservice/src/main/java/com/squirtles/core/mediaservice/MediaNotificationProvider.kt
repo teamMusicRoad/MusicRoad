@@ -59,13 +59,13 @@ class MediaNotificationProviderImpl @Inject constructor(
             )
             setOngoing(true)
 
-            PlayerCommands.entries.forEach { commandButton ->
+            PlayerCommand.allPlayerCommands.forEach { commandButton ->
                 addAction(
                     actionFactory.createCustomAction(
                         mediaSession,
                         IconCompat.createWithResource(
                             context,
-                            commandButton.iconResId(mediaSession.player.isPlaying)
+                            commandButton.getIconResId(mediaSession.player.isPlaying)
                         ),
                         commandButton.displayName,
                         commandButton.customAction,
