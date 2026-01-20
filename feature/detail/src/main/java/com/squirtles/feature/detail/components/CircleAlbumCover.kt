@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.miller198.audiovisualizer.configs.GradientConfig
 import com.miller198.audiovisualizer.configs.VisualizerConfig
-import com.miller198.audiovisualizer.soundeffect.SoundEffects
+import com.miller198.audiovisualizer.soundeffect.SoundEffect
 import com.miller198.audiovisualizer.ui.CircleVisualizer
 import com.squirtles.core.model.Song
 import com.squirtles.domain.preference.PlayerPreference
@@ -35,10 +35,10 @@ internal fun CircleAlbumCover(
     modifier: Modifier = Modifier,
 ) {
     val soundEffect = when(loadPlayerPreference) {
-        PlayerPreference.BAR -> SoundEffects.BAR
-        PlayerPreference.FILL -> SoundEffects.WAVE_FILL
-        PlayerPreference.STROKE -> SoundEffects.WAVE_STROKE
-        PlayerPreference.NONE -> SoundEffects.NONE
+        PlayerPreference.BAR -> SoundEffect.Bar
+        PlayerPreference.FILL -> SoundEffect.WaveFill
+        PlayerPreference.STROKE -> SoundEffect.WaveStroke
+        PlayerPreference.NONE -> SoundEffect.None
     }
 
     Box(
